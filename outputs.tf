@@ -39,3 +39,78 @@ output "discovery_servers_csv" {
   description = "Server import file for the AWS Transform discovery tool"
   value       = local.discovery_servers_csv
 }
+
+locals {
+  region = local.sites.onprem.region
+  ssm_port_forward = {
+    for name, m in { web = module.web, discovery = module.discovery } :
+    name => "aws ssm start-session --region ${local.region} --target ${m.instance.id} --document-name AWS-StartPortForwardingSession"
+  }
+}
+
+output "_summary" {
+  description = "Key-value pairs to be published in the GITHUB_STEP_SUMMARY"
+  value = {
+    # keys are sorted alphabetically in the summary, hence the step numbers
+    "Step 1: Open the onprem PetClinic application" = <<-EOV
+      # keep this session open, then browse to http://localhost:8080
+      ${local.ssm_port_forward.web} \
+        --parameters portNumber=80,localPortNumber=8080
+    EOV
+
+    "Step 2: Open a shell on the onprem servers" = <<-EOV
+      # web  (Apache httpd 2.4, ${module.web.instance.private_ip})
+      aws ssm start-session --region ${local.region} --target ${module.web.instance.id}
+      # app  (Tomcat 9 / Java 8, ${module.app.instance.private_ip})
+      aws ssm start-session --region ${local.region} --target ${module.app.instance.id}
+      # db   (MySQL 8.0, ${module.db.instance.private_ip})
+      aws ssm start-session --region ${local.region} --target ${module.db.instance.id}
+      # discovery (AWS Transform discovery tool)
+      aws ssm start-session --region ${local.region} --target ${module.discovery.instance.id}
+
+      # on db: watch the traffic generator add a visit every minute
+      sudo mysql petclinic -e "SELECT COUNT(*), MAX(id) FROM visits"
+    EOV
+
+    "Step 3: Open the AWS Transform discovery tool" = <<-EOV
+      # installation takes a few minutes after deployment; on the discovery
+      # instance check: sudo tail -f /var/log/cloud-init-output.log
+      # keep this session open, then browse to https://localhost:5000
+      # (self-signed certificate) and complete the initial setup
+      ${local.ssm_port_forward.discovery} \
+        --parameters portNumber=5000,localPortNumber=5000
+    EOV
+
+    "Step 4: Add the SSH credential in the discovery tool" = <<-EOV
+      # save the private key of user "ubuntu" (same key on web, app and db)
+      aws secretsmanager get-secret-value \
+        --region ${local.region} \
+        --secret-id ${aws_secretsmanager_secret.onprem_ssh_key.name} \
+        --query SecretString \
+        --output text > onprem-ubuntu.pem
+
+      # in the discovery tool, add an OS credential:
+      #   name:        onprem-ubuntu
+      #   username:    ubuntu
+      #   private key: contents of onprem-ubuntu.pem (no passphrase)
+    EOV
+
+    "Step 5: Import the onprem servers into the discovery tool" = <<-EOV
+      # save as servers.csv and import it in the discovery tool
+      ${local.discovery_servers_csv}
+    EOV
+
+    "Step 6: Collect, export and upload to AWS Transform" = <<-EOV
+      # let the discovery tool collect for a few hours, so the dependencies
+      # web -> app (8080) and app -> db (3306) are captured from live traffic;
+      # then export the discovery data (ZIP) and upload it to your
+      # AWS Transform workspace in ${local.region}
+    EOV
+
+    "Step 7: Stop the discovery instance when not needed" = <<-EOV
+      # t3.xlarge; stopping keeps all collected data
+      aws ec2 stop-instances --region ${local.region} --instance-ids ${module.discovery.instance.id}
+      aws ec2 start-instances --region ${local.region} --instance-ids ${module.discovery.instance.id}
+    EOV
+  }
+}

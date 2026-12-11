@@ -111,6 +111,7 @@ Follow these steps in order to explore this demo:
 | Name | Description |
 | ---- | ----------- |
 | <a name="output__slt_config"></a> [\_slt\_config](#output\_\_slt\_config) | Map of SLT configuration |
+| <a name="output__summary"></a> [\_summary](#output\_\_summary) | Key-value pairs to be published in the GITHUB\_STEP\_SUMMARY |
 | <a name="output_db_secret_arn"></a> [db\_secret\_arn](#output\_db\_secret\_arn) | Secrets Manager secret with the PetClinic MySQL credentials |
 | <a name="output_discovery_servers_csv"></a> [discovery\_servers\_csv](#output\_discovery\_servers\_csv) | Server import file for the AWS Transform discovery tool |
 | <a name="output_discovery_tool"></a> [discovery\_tool](#output\_discovery\_tool) | How to use the AWS Transform discovery tool |
