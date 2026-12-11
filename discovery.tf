@@ -50,8 +50,18 @@ module "discovery" {
 }
 
 locals {
+  # column names are case-sensitive; oracle/sql_server credentials stay empty
   discovery_servers_csv = join("\n", concat(
-    ["hostname_or_ip,os_credential_name,oracle_credential_name"],
-    [for m in [module.web, module.app, module.db] : "${m.instance.private_ip},onprem-ubuntu,"]
+    ["hostname_or_ip,os_credential_name,oracle_credential_name,sql_server_credential_name"],
+    [for m in [module.web, module.app, module.db] : "${m.instance.private_ip},onprem-ubuntu,,"]
   ))
+  discovery_servers_csv_file = "servers.csv"
+}
+
+# written to the working directory; the SLT apply workflow uploads the file named
+# by the "artifact" output as GitHub workflow artifact
+resource "local_file" "discovery_servers_csv" {
+  filename        = "${path.module}/${local.discovery_servers_csv_file}"
+  content         = "${local.discovery_servers_csv}\n"
+  file_permission = "0644"
 }

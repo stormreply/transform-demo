@@ -100,7 +100,8 @@ output "_summary" {
     EOV
 
     "Step 5: Import the onprem servers into the discovery tool" = <<-EOV
-      # save as servers.csv and import it in the discovery tool
+      # import servers.csv in the discovery tool: download it from the
+      # artifacts of this workflow run, or save the lines below as servers.csv
       ${local.discovery_servers_csv}
     EOV
 
@@ -117,4 +118,9 @@ output "_summary" {
       aws ec2 start-instances --region ${local.region} --instance-ids ${module.discovery.instance.id}
     EOV
   }
+}
+
+output "artifact" {
+  description = "Artifact: server import file (servers.csv) for the AWS Transform discovery tool"
+  value       = basename(local_file.discovery_servers_csv.filename) # plain file name: used as artifact name
 }

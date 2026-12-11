@@ -29,3 +29,6 @@ uv.lock
 
 # TODOs
 *TODO*
+
+# generated server import file for the AWS Transform discovery tool
+servers.csv

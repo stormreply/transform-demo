@@ -58,6 +58,7 @@ Follow these steps in order to explore this demo:
 | ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1 |
 | <a name="requirement_aws"></a> [aws](#requirement\_aws) | >= 6 |
+| <a name="requirement_local"></a> [local](#requirement\_local) | >= 2 |
 | <a name="requirement_random"></a> [random](#requirement\_random) | >= 3 |
 | <a name="requirement_tls"></a> [tls](#requirement\_tls) | >= 4 |
 
@@ -66,6 +67,7 @@ Follow these steps in order to explore this demo:
 | Name | Version |
 | ---- | ------- |
 | <a name="provider_aws"></a> [aws](#provider\_aws) | >= 6 |
+| <a name="provider_local"></a> [local](#provider\_local) | >= 2 |
 | <a name="provider_random"></a> [random](#provider\_random) | >= 3 |
 | <a name="provider_tls"></a> [tls](#provider\_tls) | >= 4 |
 
@@ -93,6 +95,7 @@ Follow these steps in order to explore this demo:
 | [aws\_secretsmanager\_secret\_version.onprem\_ssh\_key](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/secretsmanager_secret_version) | resource |
 | [aws\_security\_group.web](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group) | resource |
 | [aws\_vpc\_peering\_connection.onprem\_aws](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_peering_connection) | resource |
+| [local\_file.discovery\_servers\_csv](https://registry.terraform.io/providers/hashicorp/local/latest/docs/resources/file) | resource |
 | [random\_password.db](https://registry.terraform.io/providers/hashicorp/random/latest/docs/resources/password) | resource |
 | [tls\_private\_key.onprem](https://registry.terraform.io/providers/hashicorp/tls/latest/docs/resources/private_key) | resource |
 | [aws\_ami.ubuntu\_jammy](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/ami) | data source |
@@ -113,6 +116,7 @@ Follow these steps in order to explore this demo:
 | ---- | ----------- |
 | <a name="output__slt_config"></a> [\_slt\_config](#output\_\_slt\_config) | Map of SLT configuration |
 | <a name="output__summary"></a> [\_summary](#output\_\_summary) | Key-value pairs to be published in the GITHUB\_STEP\_SUMMARY |
+| <a name="output_artifact"></a> [artifact](#output\_artifact) | Artifact: server import file (servers.csv) for the AWS Transform discovery tool |
 | <a name="output_db_secret_arn"></a> [db\_secret\_arn](#output\_db\_secret\_arn) | Secrets Manager secret with the PetClinic MySQL credentials |
 | <a name="output_discovery_servers_csv"></a> [discovery\_servers\_csv](#output\_discovery\_servers\_csv) | Server import file for the AWS Transform discovery tool |
 | <a name="output_discovery_tool"></a> [discovery\_tool](#output\_discovery\_tool) | How to use the AWS Transform discovery tool |
