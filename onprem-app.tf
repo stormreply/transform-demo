@@ -51,6 +51,7 @@ module "app" {
     secret_arn        = aws_secretsmanager_secret.db.arn
     db_host           = module.db.instance.private_ip
     petclinic_version = var.petclinic_version
+    tomcat_version    = var.tomcat_version
   })
   dependencies = [jsonencode(aws_secretsmanager_secret_version.db.version_id)]
 }

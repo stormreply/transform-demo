@@ -5,20 +5,49 @@ export DEBIAN_FRONTEND=noninteractive
 export HOME=/root
 JAVA8=/usr/lib/jvm/java-8-openjdk-amd64
 SRC=/opt/petclinic-src
-WEBAPPS=/var/lib/tomcat9/webapps
+TOMCAT_VERSION=${tomcat_version}
+CATALINA_HOME=/opt/tomcat
 
 apt-get update
 # Install Java 8 first and on its own: it then satisfies the Java dependency of
-# tomcat9 and maven, so no newer JDK gets pulled in that Tomcat could pick instead.
+# maven, so no newer JDK gets pulled in.
 apt-get install -y openjdk-8-jdk-headless
-apt-get install -y tomcat9 maven git awscli jq netcat-openbsd
+apt-get install -y maven git awscli jq netcat-openbsd
 
-# run Tomcat on Java 8 (read by /usr/libexec/tomcat9/tomcat-locate-java.sh)
-echo "JAVA_HOME=$JAVA8" >> /etc/default/tomcat9
-mkdir -p /etc/systemd/system/tomcat9.service.d
-printf '[Service]\nEnvironment=JAVA_HOME=%s\n' "$JAVA8" > /etc/systemd/system/tomcat9.service.d/java8.conf
+# Tomcat 9 from apache.org, installed by hand under /opt as on many legacy servers.
+# (Ubuntu's tomcat9 package uses the system's Eclipse JDT compiler, which is built
+# for Java 11 and breaks JSP compilation on Java 8.)
+useradd --system --home-dir "$CATALINA_HOME" --shell /usr/sbin/nologin tomcat || true
+TOMCAT_URL=https://archive.apache.org/dist/tomcat/tomcat-9/v$TOMCAT_VERSION/bin/apache-tomcat-$TOMCAT_VERSION.tar.gz
+cd /tmp
+curl -fsSLO "$TOMCAT_URL"
+curl -fsSLO "$TOMCAT_URL.sha512"
+sha512sum -c "apache-tomcat-$TOMCAT_VERSION.tar.gz.sha512"
+mkdir -p "$CATALINA_HOME"
+tar -xzf "apache-tomcat-$TOMCAT_VERSION.tar.gz" -C "$CATALINA_HOME" --strip-components=1
+# drop the bundled demo/admin webapps
+find "$CATALINA_HOME/webapps" -mindepth 1 -maxdepth 1 -exec mv -t /tmp {} +
+chown -R tomcat:tomcat "$CATALINA_HOME"
+
+cat > /etc/systemd/system/tomcat.service <<UNIT
+[Unit]
+Description=Apache Tomcat $TOMCAT_VERSION
+After=network.target
+
+[Service]
+User=tomcat
+Group=tomcat
+Environment=JAVA_HOME=$JAVA8
+Environment=CATALINA_HOME=$CATALINA_HOME
+Environment=CATALINA_BASE=$CATALINA_HOME
+Environment="CATALINA_OPTS=-Xms256m -Xmx1024m"
+ExecStart=$CATALINA_HOME/bin/catalina.sh run
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+UNIT
 systemctl daemon-reload
-systemctl stop tomcat9
 
 DB_PASSWORD=$(aws secretsmanager get-secret-value --region ${region} --secret-id ${secret_arn} \
   --query SecretString --output text | jq -r .password)
@@ -35,12 +64,11 @@ JAVA_HOME=$JAVA8 mvn -B -q -P MySQL -DskipTests package \
   "-Djdbc.password=$DB_PASSWORD"
 
 # deploy as ROOT context, so the web tier can proxy / to /
-mv "$WEBAPPS/ROOT" "$WEBAPPS/ROOT.orig" || true
-cp target/petclinic.war "$WEBAPPS/ROOT.war"
+install -o tomcat -g tomcat -m 640 target/petclinic.war "$CATALINA_HOME/webapps/ROOT.war"
 
 # PetClinic creates schema and sample data on startup, so the database must be reachable
 until nc -z ${db_host} 3306; do sleep 10; done
-systemctl start tomcat9
+systemctl enable --now tomcat
 
 # fail loudly in the cloud-init log if Tomcat does not run on Java 8
 sleep 5

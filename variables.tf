@@ -12,3 +12,9 @@ variable "web_ingress_cidrs" {
   EOD
   default     = []
 }
+
+variable "tomcat_version" {
+  type        = string
+  description = "Apache Tomcat 9 version installed on the onprem app server (from archive.apache.org, runs on Java 8)"
+  default     = "9.0.125"
+}
