@@ -26,8 +26,8 @@ output "discovery_tool" {
   description = "How to use the AWS Transform discovery tool"
   value = {
     instance_id     = module.discovery.instance.id
-    port_forwarding = "aws ssm start-session --region ${local.sites.onprem.region} --target ${module.discovery.instance.id} --document-name AWS-StartPortForwardingSession --parameters portNumber=5000,localPortNumber=5000"
-    ui              = "https://localhost:5000"
+    port_forwarding = "aws ssm start-session --region ${local.sites.onprem.region} --target ${module.discovery.instance.id} --document-name AWS-StartPortForwardingSession --parameters portNumber=5000,localPortNumber=15000"
+    ui              = "https://127.0.0.1:15000"
     credential      = "Name: onprem-ubuntu, user: ubuntu, SSH private key from the command below"
     get_ssh_key     = "aws secretsmanager get-secret-value --region ${local.sites.onprem.region} --secret-id ${aws_secretsmanager_secret.onprem_ssh_key.arn} --query SecretString --output text"
     install_log     = "/var/log/cloud-init-output.log on the discovery instance"
@@ -75,10 +75,14 @@ output "_summary" {
     "Step 3: Open the AWS Transform discovery tool" = <<-EOV
       # installation takes a few minutes after deployment; on the discovery
       # instance check: sudo tail -f /var/log/cloud-init-output.log
-      # keep this session open, then browse to https://localhost:5000
-      # (self-signed certificate) and complete the initial setup
+      # keep this session open, then browse to https://127.0.0.1:15000
+      # (self-signed certificate)
       ${local.ssm_port_forward.discovery} \
-        --parameters portNumber=5000,localPortNumber=5000
+        --parameters portNumber=5000,localPortNumber=15000
+
+      # on first access, the discovery tool asks you to set a login password;
+      # there is no username, just this password for all future logins.
+      # REMEMBER IT: there is no password recovery mechanism
     EOV
 
     "Step 4: Add the SSH credential in the discovery tool" = <<-EOV

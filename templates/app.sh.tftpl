@@ -8,20 +8,29 @@ SRC=/opt/petclinic-src
 WEBAPPS=/var/lib/tomcat9/webapps
 
 apt-get update
-apt-get install -y openjdk-8-jdk-headless tomcat9 maven git awscli jq netcat-openbsd
+# Install Java 8 first and on its own: it then satisfies the Java dependency of
+# tomcat9 and maven, so no newer JDK gets pulled in that Tomcat could pick instead.
+apt-get install -y openjdk-8-jdk-headless
+apt-get install -y tomcat9 maven git awscli jq netcat-openbsd
 
-# run Tomcat on Java 8 (the tomcat9 package defaults to Java 11)
+# run Tomcat on Java 8 (read by /usr/libexec/tomcat9/tomcat-locate-java.sh)
 echo "JAVA_HOME=$JAVA8" >> /etc/default/tomcat9
+mkdir -p /etc/systemd/system/tomcat9.service.d
+printf '[Service]\nEnvironment=JAVA_HOME=%s\n' "$JAVA8" > /etc/systemd/system/tomcat9.service.d/java8.conf
+systemctl daemon-reload
 systemctl stop tomcat9
 
 DB_PASSWORD=$(aws secretsmanager get-secret-value --region ${region} --secret-id ${secret_arn} \
   --query SecretString --output text | jq -r .password)
 
-# build the WAR with Java 8; the MySQL profile filters the JDBC settings into the WAR
+# build the WAR with Java 8; the MySQL profile filters the JDBC settings into the WAR.
+# Maven filters spring/datasource-config.xml as well, so the JDBC URL must not contain
+# a raw "&" (invalid XML). The petclinic user uses mysql_native_password, so no
+# allowPublicKeyRetrieval is needed.
 git clone --depth 1 --branch ${petclinic_version} https://github.com/spring-petclinic/spring-framework-petclinic.git "$SRC"
 cd "$SRC"
 JAVA_HOME=$JAVA8 mvn -B -q -P MySQL -DskipTests package \
-  "-Djdbc.url=jdbc:mysql://${db_host}:3306/petclinic?useUnicode=true&useSSL=false&allowPublicKeyRetrieval=true" \
+  "-Djdbc.url=jdbc:mysql://${db_host}:3306/petclinic?useUnicode=true" \
   -Djdbc.username=petclinic \
   "-Djdbc.password=$DB_PASSWORD"
 
@@ -32,3 +41,7 @@ cp target/petclinic.war "$WEBAPPS/ROOT.war"
 # PetClinic creates schema and sample data on startup, so the database must be reachable
 until nc -z ${db_host} 3306; do sleep 10; done
 systemctl start tomcat9
+
+# fail loudly in the cloud-init log if Tomcat does not run on Java 8
+sleep 5
+ps -o args= -C java | tee /dev/stderr | grep -q "java-8-openjdk"
