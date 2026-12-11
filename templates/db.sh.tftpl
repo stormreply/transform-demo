@@ -1,0 +1,34 @@
+#!/bin/bash
+# onprem database tier: MySQL 8.0 on Ubuntu 22.04
+set -euxo pipefail
+export DEBIAN_FRONTEND=noninteractive
+
+apt-get update
+apt-get install -y mysql-server awscli jq
+
+# the secret version is written right after this instance got its private IP
+until SECRET=$(aws secretsmanager get-secret-value --region ${region} --secret-id ${secret_arn} --query SecretString --output text); do
+  sleep 10
+done
+DB_PASSWORD=$(echo "$SECRET" | jq -r .password)
+
+# listen on all interfaces (access is restricted by the security group);
+# binary logging in ROW format with FULL row image is what AWS DMS needs for CDC
+sed -i 's/^bind-address.*/bind-address = 0.0.0.0/; s/^mysqlx-bind-address.*/mysqlx-bind-address = 0.0.0.0/' \
+  /etc/mysql/mysql.conf.d/mysqld.cnf
+cat > /etc/mysql/mysql.conf.d/zz-petclinic.cnf <<CNF
+[mysqld]
+server-id                  = 1
+binlog_format              = ROW
+binlog_row_image           = FULL
+binlog_expire_logs_seconds = 86400
+CNF
+systemctl restart mysql
+
+mysql <<SQL
+CREATE DATABASE IF NOT EXISTS petclinic DEFAULT CHARACTER SET utf8 DEFAULT COLLATE utf8_general_ci;
+CREATE USER IF NOT EXISTS 'petclinic'@'%' IDENTIFIED WITH mysql_native_password BY '$DB_PASSWORD';
+ALTER USER 'petclinic'@'%' IDENTIFIED WITH mysql_native_password BY '$DB_PASSWORD';
+GRANT ALL PRIVILEGES ON petclinic.* TO 'petclinic'@'%';
+FLUSH PRIVILEGES;
+SQL

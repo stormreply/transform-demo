@@ -1,0 +1,73 @@
+#!/bin/bash
+# onprem web tier: Apache httpd 2.4 as reverse proxy in front of Tomcat
+set -euxo pipefail
+export DEBIAN_FRONTEND=noninteractive
+
+apt-get update
+apt-get install -y apache2
+
+a2enmod proxy proxy_http headers
+cat > /etc/apache2/sites-available/petclinic.conf <<'CONF'
+<VirtualHost *:80>
+  ServerName petclinic.onprem.local
+  ProxyPreserveHost On
+  ProxyRequests     Off
+  ProxyPass         / http://${app_host}:8080/ retry=5
+  ProxyPassReverse  / http://${app_host}:8080/
+  ErrorLog  $${APACHE_LOG_DIR}/petclinic-error.log
+  CustomLog $${APACHE_LOG_DIR}/petclinic-access.log combined
+</VirtualHost>
+CONF
+a2dissite 000-default
+a2ensite petclinic
+systemctl reload apache2
+
+# --- traffic generator -------------------------------------------------------
+# Every minute: a few read requests plus one new visit, so that client -> web,
+# web -> app and app -> db connections (and DB writes for DMS CDC) are visible.
+cat > /usr/local/bin/petclinic-traffic <<'SCRIPT'
+#!/bin/bash
+BASE=http://localhost
+# owner:pet pairs from the PetClinic sample data
+PAIRS=(1:1 2:2 3:3 3:4 4:5 5:6 6:7 6:8 7:9 8:10 9:11 10:12 10:13)
+get() { curl -s -o /dev/null -w "%%{http_code} GET  $1\n" "$BASE$1"; }
+
+get /
+get /vets
+get /vets.json
+get "/owners?lastName="
+for owner in $(shuf -i 1-10 -n 3); do get "/owners/$owner"; done
+
+PAIR=$${PAIRS[$RANDOM % $${#PAIRS[@]}]}
+OWNER=$${PAIR%%:*}
+PET=$${PAIR##*:}
+curl -s -o /dev/null -w "%%{http_code} POST /owners/$OWNER/pets/$PET/visits/new\n" \
+  --data-urlencode "date=$(date +%Y/%m/%d)" \
+  --data-urlencode "description=routine check $(date +%H:%M)" \
+  "$BASE/owners/$OWNER/pets/$PET/visits/new"
+SCRIPT
+chmod 755 /usr/local/bin/petclinic-traffic
+
+cat > /etc/systemd/system/petclinic-traffic.service <<'UNIT'
+[Unit]
+Description=Generate PetClinic demo traffic
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/petclinic-traffic
+UNIT
+
+cat > /etc/systemd/system/petclinic-traffic.timer <<'UNIT'
+[Unit]
+Description=Generate PetClinic demo traffic every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+
+[Install]
+WantedBy=timers.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now petclinic-traffic.timer

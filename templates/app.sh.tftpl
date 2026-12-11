@@ -1,0 +1,34 @@
+#!/bin/bash
+# onprem application tier: Apache Tomcat 9 on OpenJDK 8 running Spring PetClinic (Spring 5, WAR)
+set -euxo pipefail
+export DEBIAN_FRONTEND=noninteractive
+export HOME=/root
+JAVA8=/usr/lib/jvm/java-8-openjdk-amd64
+SRC=/opt/petclinic-src
+WEBAPPS=/var/lib/tomcat9/webapps
+
+apt-get update
+apt-get install -y openjdk-8-jdk-headless tomcat9 maven git awscli jq netcat-openbsd
+
+# run Tomcat on Java 8 (the tomcat9 package defaults to Java 11)
+echo "JAVA_HOME=$JAVA8" >> /etc/default/tomcat9
+systemctl stop tomcat9
+
+DB_PASSWORD=$(aws secretsmanager get-secret-value --region ${region} --secret-id ${secret_arn} \
+  --query SecretString --output text | jq -r .password)
+
+# build the WAR with Java 8; the MySQL profile filters the JDBC settings into the WAR
+git clone --depth 1 --branch ${petclinic_version} https://github.com/spring-petclinic/spring-framework-petclinic.git "$SRC"
+cd "$SRC"
+JAVA_HOME=$JAVA8 mvn -B -q -P MySQL -DskipTests package \
+  "-Djdbc.url=jdbc:mysql://${db_host}:3306/petclinic?useUnicode=true&useSSL=false&allowPublicKeyRetrieval=true" \
+  -Djdbc.username=petclinic \
+  "-Djdbc.password=$DB_PASSWORD"
+
+# deploy as ROOT context, so the web tier can proxy / to /
+mv "$WEBAPPS/ROOT" "$WEBAPPS/ROOT.orig" || true
+cp target/petclinic.war "$WEBAPPS/ROOT.war"
+
+# PetClinic creates schema and sample data on startup, so the database must be reachable
+until nc -z ${db_host} 3306; do sleep 10; done
+systemctl start tomcat9
